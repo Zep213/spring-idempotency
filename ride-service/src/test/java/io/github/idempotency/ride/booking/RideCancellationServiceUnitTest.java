@@ -80,8 +80,8 @@ class RideCancellationServiceUnitTest {
     }
 
     @Test
-    @DisplayName("UT cancel() when the ride does not exist should throw RideNotFoundException")
-    void cancel_whenRideDoesNotExist_shouldThrowRideNotFoundException() {
+    @DisplayName("UT cancel() when the ride is unknown to the caller should throw RideNotFoundException")
+    void cancel_whenRideIsUnknownToCaller_shouldThrowRideNotFoundException() {
         // given
         when(rideRepository.cancel(RIDE_ID, USER.id(), CHARGED_AT))
                 .thenReturn(Optional.empty());
@@ -93,23 +93,6 @@ class RideCancellationServiceUnitTest {
                 USER, ORIGIN_IP, RIDE_ID, new CancelRideRequest("Change of plans")))
                 .isInstanceOf(RideNotFoundException.class)
                 .hasMessage("Ride 7 was not found");
-
-        verifyNoInteractions(auditRepository);
-    }
-
-    @Test
-    @DisplayName("UT cancel() when the ride belongs to another user should throw RideNotFoundException")
-    void cancel_whenRideBelongsToAnotherUser_shouldThrowRideNotFoundException() {
-        // given
-        when(rideRepository.cancel(RIDE_ID, USER.id(), CHARGED_AT))
-                .thenReturn(Optional.empty());
-        when(rideRepository.findByIdAndUserId(RIDE_ID, USER.id()))
-                .thenReturn(Optional.empty());
-
-        // when / then
-        assertThatThrownBy(() -> tested.cancel(
-                USER, ORIGIN_IP, RIDE_ID, new CancelRideRequest("Change of plans")))
-                .isInstanceOf(RideNotFoundException.class);
 
         verifyNoInteractions(auditRepository);
     }
@@ -132,6 +115,28 @@ class RideCancellationServiceUnitTest {
                 USER, ORIGIN_IP, RIDE_ID, new CancelRideRequest("Change of plans")))
                 .isInstanceOf(RideAlreadyCancelledException.class)
                 .hasMessage("Ride 7 has already been cancelled");
+
+        verifyNoInteractions(auditRepository);
+    }
+
+    @Test
+    @DisplayName("UT cancel() when the ride is active but the update missed it should throw IllegalStateException")
+    void cancel_whenRideIsActiveButUpdateMissedIt_shouldThrowIllegalStateException() {
+        // given
+        Ride active = new Ride(
+                RIDE_ID, USER.id(), KEY, ORIGIN, TARGET, 2000L, "usd",
+                "ch_123", CHARGED_AT, CHARGED_AT, null
+        );
+        when(rideRepository.cancel(RIDE_ID, USER.id(), CHARGED_AT))
+                .thenReturn(Optional.empty());
+        when(rideRepository.findByIdAndUserId(RIDE_ID, USER.id()))
+                .thenReturn(Optional.of(active));
+
+        // when / then
+        assertThatThrownBy(() -> tested.cancel(
+                USER, ORIGIN_IP, RIDE_ID, new CancelRideRequest("Change of plans")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Ride 7 could not be cancelled although it is not cancelled");
 
         verifyNoInteractions(auditRepository);
     }
